@@ -33,6 +33,61 @@
   fetch(endpoint, {credentials:'omit',referrerPolicy:'no-referrer'}).then(r=>r.ok?r.json():null).then(info=>{
     if (!info || info.app !== app) return;
     paused = download && info.paused === true;
+    if (!navigator.globalPrivacyControl && navigator.doNotTrack!=='1') {
+      let via='direct';
+      try {
+        const host=document.referrer ? new URL(document.referrer).hostname : '';
+        via=!host?'direct':host.endsWith('.danielpro.dev')||host==='danielpro.dev'?'network':/(^|\.)(google|bing|duckduckgo)\./.test(host)?'search':/(^|\.)(facebook|instagram|linkedin|tiktok|twitter|pinterest|x)\./.test(host)?'social':'other';
+      } catch {}
+      fetch(endpoint,{method:'POST',body:'view-'+via,credentials:'omit',keepalive:true,referrerPolicy:'no-referrer'}).catch(()=>{});
+    }
+    const files=Object.entries(info.files||{}).filter(([ext,v])=>download&&/^(exe|msi|apk|zip|appimage|dmg|deb)$/.test(ext)&&v.url.startsWith(location.origin+'/')&&v.url.toLowerCase().endsWith('.'+ext));
+    if(files.length&&!paused)document.querySelectorAll('a[href]').forEach(a=>{
+      const file=files.find(([ext])=>ext===installer(a));
+      if(!file)return;
+      a.href=file[1].url;
+      if(a.hasAttribute('download'))a.download='';
+      a.title=file[1].version;
+    });
+    const c=info.content;
+    if(c||files.length){
+      const wrap=document.createElement('aside');
+      const meta=(name,val,attr='name')=>{
+        if(!val)return;
+        let el=document.head.querySelector('meta['+attr+'="'+name+'"]');
+        if(!el){el=document.createElement('meta');el.setAttribute(attr,name);document.head.append(el)}
+        el.content=val;
+      };
+      const root=wrap.attachShadow({mode:'closed'});
+      const draw=()=>{
+        const en=lang()==='en', t=c?.[lang()]||{};
+        root.replaceChildren();
+        const card=document.createElement('div');
+        card.style.cssText='background:linear-gradient(119deg,#eff6ff,#eefff8);color:#142842;font:16px/1.65 system-ui;border-radius:22px;margin:36px auto;box-sizing:border-box;width:min(92%,1040px);padding:clamp(20px,4vw,48px);overflow-wrap:anywhere';
+        const add=(tag,txt,parent=card)=>{const el=document.createElement(tag);el.textContent=txt;el.style.whiteSpace='pre-line';parent.append(el);return el};
+        if(t.title)document.title=t.title;
+        meta('description',t.description);meta('og:title',t.title,'property');meta('og:description',t.description,'property');
+        meta('robots',c?.index);meta('og:image',c?.image,'property');
+        if(c?.image){const im=add('img','');im.src=c.image;im.alt=t.title||'';im.loading='lazy';im.style.cssText='width:100%;max-height:400px;object-fit:contain;border-radius:12px'}
+        if(t.title)add('h2',t.title);
+        if(t.description)add('p',t.description);
+        if(t.features)add('p',t.features);
+        if(t.price)add('strong',t.price);
+        if(t.faq)for(const pair of t.faq.split('\n')){
+          const [q,...answer]=pair.split('|');if(!q)continue;
+          if(!answer.length){add('p',q);continue}
+          const d=add('details','');d.style.marginTop='12px';add('summary',q,d).style.cursor='pointer';add('p',answer.join('|'),d);
+        }
+        if(!paused)for(const [ext,v] of files){
+          const a=add('a',(en?'Download ':'Baixar ')+v.version+' · '+ext.toUpperCase());
+          a.href=v.url;a.style.cssText='display:block;width:fit-content;padding:10px 18px;margin-top:16px;color:white;background:#185394;border-radius:12px';
+        }
+        if(card.childElementCount)root.append(card);
+      };
+      draw();new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+      const footer=document.querySelector('body > footer,main + footer,#root > footer');
+      if(footer)footer.before(wrap);else document.body.append(wrap);
+    }
     if (!info.pt && !info.en && !paused) return;
     const box=document.createElement('aside');
     box.id='dp-web-note';
