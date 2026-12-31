@@ -1,0 +1,30 @@
+name: Verificar tako 1.3.1
+on:
+  push:
+    branches: [codex/channel-tako-131]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'danielcodemoz/tako-site' && github.actor == 'danielcodemoz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 7f65a9c8d2d52b0961818d0a4e506b92982a395e
+      - name: Verify the tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52973447194 --jq .head_sha)" = "5c41cfe97b49a6bec229026b64048ed29979a0f0"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52973447194 --jq .conclusion)" = success
+          gh run download 52973447194 -n setup -D products
+          echo '68befb9f0d7d0742becff9f470532b3f8f90cf6e7915237bbcac603bd93edd15  products/Tako-1.3.1-x64-Setup.exe' | sha256sum -c -
+          mkdir -p packages
+          cp products/Tako-1.3.1-x64-Setup.exe packages/
+          git add -f packages/Tako-1.3.1-x64-Setup.exe
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Adicionar instalador Windows 1.3.1 verificado"
+          git push origin HEAD:refs/heads/codex/channel-tako-131-files
