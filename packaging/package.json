@@ -1,0 +1,36 @@
+{
+  "name": "tako",
+  "description": "Tako",
+  "version": "1.3.1",
+  "author": "DanielPro",
+  "build": {
+    "appId": "com.tako.app",
+    "productName": "Tako",
+    "compression": "maximum",
+    "electronVersion": "42.11.18",
+    "win": {
+      "icon": "tako.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "installerHeader": "tako-header.bmp",
+      "installerSidebar": "tako-sidebar.bmp",
+      "uninstallerSidebar": "tako-sidebar.bmp",
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "installerIcon": "tako.ico",
+      "uninstallerIcon": "tako.ico",
+      "installerHeaderIcon": "tako.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tako",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "warningsAsErrors": false,
+      "artifactName": "Tako-1.3.1-x64-Setup.exe",
+      "differentialPackage": true
+    }
+  }
+}

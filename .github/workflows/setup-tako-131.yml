@@ -1,0 +1,86 @@
+name: Tako Windows 1.3.1
+on:
+  push:
+    branches: [codex/setup-tako-131]
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: packaging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Confirm original published setup
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 'https://tako.danielpro.dev/downloads/Tako-1.3.0-x64-Setup.exe' -o previous.exe
+          echo '741f2d5fb1afaa3ece10e39fcb7758a888b08e1310b541c2dbf1cc8a3edfd1be  previous.exe' | sha256sum -c -
+          7z x -y identity.zip
+          7z e -y previous.exe '$PLUGINSDIR/app-64.7z'
+          7z x -y app-64.7z -opayload
+          ls -l payload/*.exe payload/resources/*.asar
+          npm install --no-audit --no-fund --ignore-scripts --save-dev @electron/asar@3.4.1 electron-builder@26.15.3 rcedit@4.0.1
+      - name: Validate application identity
+        shell: pwsh
+        run: |
+          $exe = Get-Item "payload/Tako.exe"
+          if ((Get-AuthenticodeSignature $exe.FullName).Status -ne 'NotSigned') { throw 'Use original signing process' }
+          $exe.VersionInfo | Format-List FileVersion,ProductVersion,ProductName
+      - name: Preserve application files and update version metadata
+        run: |
+          node - <<'NODE'
+          const fs=require('fs'), path=require('path'), asar=require('@electron/asar'),assert=require('assert/strict')
+          const file='payload/resources/app.asar'
+          const base='original.asar'
+          fs.renameSync(file,base)
+          if(fs.existsSync(file+'.unpacked'))fs.renameSync(file+'.unpacked',base+'.unpacked')
+          asar.extractAll(base,'app')
+          const meta=JSON.parse(fs.readFileSync('app/package.json'))
+          assert.equal(meta.name,'tako')
+          assert.equal(meta.version,'1.3.0')
+          meta.version='1.3.1'
+          fs.writeFileSync('app/package.json',JSON.stringify(meta,null,2))
+          const list=f=>asar.listPackage(f).map(n=>n.slice(1)).filter(n=>!asar.statFile(f,n).files).sort()
+          const entries=list(base), external=entries.filter(n=>asar.statFile(base,n).unpacked)
+          console.log('public files',entries.length,'external',external.length)
+          const patterns=external.map(n=>'**/'+n.split(path.sep).join('/'))
+          const opts=patterns.length?{unpack:patterns.length===1?patterns[0]:'{'+patterns.join(',')+'}'}:{}
+          ;(async()=>{
+            await asar.createPackageWithOptions('app',file,opts)
+            assert.deepEqual(list(file),entries)
+            for(const n of entries){
+              assert.equal(!!asar.statFile(file,n).unpacked,!!asar.statFile(base,n).unpacked,n)
+              if(n!=='package.json')assert.ok(asar.extractFile(file,n).equals(asar.extractFile(base,n)),n)
+            }
+            const {rcedit}=require('rcedit')
+            await rcedit('payload/Tako.exe',{'product-version':'1.3.1.0','file-version':'1.3.1.0'})
+          })().catch(e=>{console.error(e.message.slice(0,200));process.exit(1)})
+          NODE
+      - name: Build personalised installer
+        run: |
+          npx --no-install electron-builder --win nsis --x64 --prepackaged payload --publish never
+          sha256sum dist/*.exe
+          wc -c dist/*.exe
+      - name: Verify installation
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'ProductReview'
+          $p = Start-Process -FilePath (Resolve-Path 'dist/Tako-1.3.1-x64-Setup.exe') -ArgumentList '/S',"/D=$dest" -WindowStyle Hidden -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup result $($p.ExitCode)" }
+          if ((Get-Item "$dest/Tako.exe").VersionInfo.ProductVersion -notlike '1.3.1*') { throw 'Version' }
+          if ((Get-FileHash "$dest/resources/app.asar").Hash -ne (Get-FileHash 'payload/resources/app.asar').Hash) {throw 'Payload mismatch'}
+          Write-Output 'Installed and verified 1.3.1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: packaging/dist/*.exe
+          if-no-files-found: error
